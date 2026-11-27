@@ -395,6 +395,8 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
         <div class="pcard">
           <label class="flabel" for="cu-name">Куда хочешь пойти?</label>
           <input type="text" id="cu-name" maxlength="80" placeholder="Например, мастер-класс по керамике" autocomplete="off">
+          <label class="flabel" for="cu-location">Место встречи</label>
+          <input type="text" id="cu-location" maxlength="150" placeholder="Название или адрес" autocomplete="off">
           <label class="flabel" for="cu-when">Когда?</label>
           <input type="datetime-local" id="cu-when">
           <div class="err" id="cu-err" role="alert"></div>
@@ -679,7 +681,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   function tg() {}
   function recordChoice(c) {
     c.by = adminView ? 'him' : 'her'; var local = lsGet(LS.choices, []); c.key = String(c.ts); local.push(c); lsSet(LS.choices, local);
-    plan = { itemId: c.itemId, name: c.name, type: c.type, when: c.when, ts: c.ts, by: c.by, status: 'pending' }; lsSet(LS.plan, plan);
+    plan = { itemId: c.itemId, name: c.name, type: c.type, location: c.location || '', when: c.when, ts: c.ts, by: c.by, status: 'pending' }; lsSet(LS.plan, plan);
     if (useDb) {
       dbReq('choices', 'POST', { itemId: c.itemId, name: c.name, type: c.type, when: c.when, ts: c.ts, by: c.by }).catch(function () {});
       dbReq('plan', 'PUT', plan).catch(function () {});
@@ -957,9 +959,11 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
       h = '<div class="plancard' + (pend && !mine ? ' today' : '') + '"><div class="kind">' + title + '</div><div class="what">' + esc(plan.name) + '</div>' +
         '<div class="when">' + KIND[plan.type] + ' · ' + esc(fmtWhen(plan.when)) + '</div><div class="wx" data-wx="' + esc(plan.when) + '"></div>' +
         '<div class="when">' + (pend ? (mine ? 'Отправлено тобой' : 'От: ' + esc(nameOf(plan.by || 'her'))) : 'Принято: ' + esc(nameOf(plan.acceptedBy || plan.by || 'her'))) + ' · ' + esc(fmtTs(plan.ts)) + '</div>';
+      if (plan.location) h += '<div class="when">Место встречи: ' + esc(plan.location) + '</div>';
       if (!pend) h += '<div class="cd" data-cd="' + esc(plan.when) + '"></div>';
       if (editing[pf]) {
         h += '<div class="dform"><label class="flabel" for="' + pf + '-ei">Куда</label><select id="' + pf + '-ei">' + (items.some(function (i) { return i.id === plan.itemId; }) ? '' : '<option value="' + esc(plan.itemId) + '" selected>' + esc(plan.name) + ' (Своё)</option>') + items.map(function (i) { return '<option value="' + esc(i.id) + '"' + (i.id === plan.itemId ? ' selected' : '') + '>' + esc(i.name) + ' (' + KIND[i.type] + ')</option>'; }).join('') + '</select>' +
+          '<label class="flabel" for="' + pf + '-el">Место встречи</label><input type="text" id="' + pf + '-el" maxlength="150" placeholder="Название или адрес" value="' + esc(plan.location || '') + '">' +
           '<label class="flabel" for="' + pf + '-ew">Когда</label><input type="datetime-local" id="' + pf + '-ew" value="' + esc(plan.when) + '">' +
           '<div class="acts"><button class="btn blue" type="button" data-dact="save">Отправить изменения</button><button class="btn outline" type="button" data-dact="cancel">Отмена</button></div></div>';
       } else {
@@ -989,7 +993,8 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     } else if (a === 'save') {
       var when = $('#' + pf + '-ew').value, it = items.filter(function (i) { return i.id === $('#' + pf + '-ei').value; })[0] || { id: plan.itemId, name: plan.name, type: plan.type };
       if (!when) return;
-      savePlan({ itemId: it.id, name: it.name, type: it.type, when: when, ts: Date.now(), by: who, status: 'pending', edited: true });
+      var meetingPlace = $('#' + pf + '-el').value.trim();
+      savePlan({ itemId: it.id, name: it.name, type: it.type, location: meetingPlace, when: when, ts: Date.now(), by: who, status: 'pending', edited: true });
       editing[pf] = false;
       if (notify) tg('✏️ ' + hn + ' изменила свидание: ' + it.name + '\nКогда: ' + fmtWhen(when) + '\nЖдёт твоего ответа.');
     } else if (a === 'cancelreq') { clearPlan(); if (notify) tg('↩️ ' + hn + ' отменила запрос'); }
@@ -1096,7 +1101,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     function alarm(trigger, text) { return ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsEsc(text), 'TRIGGER:' + trigger, 'END:VALARM']; }
     var L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//date-site//RU', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
       'UID:date-' + pl.ts + '@date-site', 'DTSTAMP:' + icsUtc(new Date()), 'DTSTART:' + icsLocal(start), 'DTEND:' + icsLocal(end),
-      'SUMMARY:' + icsEsc('Свидание: ' + pl.name + ' ♥'), 'LOCATION:' + icsEsc(pl.name),
+      'SUMMARY:' + icsEsc('Свидание: ' + pl.name + ' ♥'), 'LOCATION:' + icsEsc(pl.location || pl.name),
       'DESCRIPTION:' + icsEsc('Идём: ' + pl.name + ' (' + KIND[pl.type] + ')')];
     L = L.concat(alarm('-P1D', 'Завтра свидание ♥'), alarm('-PT3H', 'Сегодня свидание! Через 3 часа ♥'), alarm('-PT30M', 'Свидание через 30 минут ♥'));
     L.push('END:VEVENT', 'END:VCALENDAR');
@@ -1119,7 +1124,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
       text: 'Свидание ♥',
       dates: dates,
       ctz: 'Europe/Kyiv',
-      location: pl.name
+      location: pl.location || pl.name
     });
     return 'https://calendar.google.com/calendar/render?' + params;
   }
@@ -1142,7 +1147,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     line('Приглашение', 413, 'italic 76px Georgia, serif', ink);
     line('на свидание', 502, 'italic 76px Georgia, serif', ink);
     line('МЕСТО ВСТРЕЧИ', 656, '21px Arial, sans-serif', rose);
-    line(pl.name, 718, '48px Georgia, serif', ink);
+    line(pl.location || pl.name, 718, '48px Georgia, serif', ink);
     line('ДАТА И ВРЕМЯ', 823, '21px Arial, sans-serif', rose);
     line(fmtWhen(pl.when), 880, '36px Georgia, serif', ink);
     ctx.fillStyle = '#a35264'; ctx.fillRect(205, 980, 490, 70);
@@ -1173,7 +1178,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   function invitationButtons(pl, author) {
     return '<button class="btn outline" type="button" data-invite-pdf>Скачать PDF-приглашение</button>' +
       '<a class="btn outline" target="_blank" rel="noopener noreferrer" href="' + esc(googleCalendarUrl(pl)) + '">Добавить в Google Календарь</a>' +
-      (author && invitationEmails().filter(Boolean).length ? '<button class="btn outline" type="button" data-invite-email>Черновик письма</button>' : '');
+      (author ? '<button class="btn outline" type="button" data-invite-email>Отправить приглашение на почту</button>' : '');
   }
   function invitationEmails() { return lsGet(invitationEmailsKey, []); }
   function downloadInvitation(pl) {
@@ -1240,9 +1245,16 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     if (e.target.closest('[data-invite-pdf]') && plan) downloadInvitation(plan);
     if (e.target.closest('[data-invite-email]') && plan) {
       var addresses = invitationEmails().filter(Boolean).map(function (address) { return encodeURIComponent(address).replace('%40', '@'); }).join(',');
-      if (!addresses) return;
+      if (!addresses) {
+        var profileTab = $('#s-him [data-tab="profile"]');
+        profileTab.click();
+        $('#invite-email-him').focus();
+        $('#invite-email-status').textContent = 'Сначала введи и сохрани адреса получателей.';
+        return;
+      }
       var subject = 'Приглашение на свидание';
-      var body = 'Куда: ' + plan.name + '\nКогда: ' + fmtWhen(plan.when) + '\n\nДобавить в Google Календарь:\n' + googleCalendarUrl(plan) + '\n\nДо встречи ♥';
+      var body = 'Свидание: ' + plan.name + (plan.location ? '\nМесто встречи: ' + plan.location : '') + '\nКогда: ' + fmtWhen(plan.when) + '\n\nДобавить в Google Календарь:\n' + googleCalendarUrl(plan) + '\n\nДо встречи ♥';
+      downloadInvitation(plan);
       window.location.href = 'mailto:' + addresses + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
     }
     var tm = e.target.closest('[data-timer]');
@@ -1374,8 +1386,8 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     if (!n) { err.textContent = 'Напиши, куда хочешь пойти.'; return; }
     if (!w) { err.textContent = 'Выбери дату и время.'; return; }
     if (plan && plan.status === 'accepted' && !confirm('Уже есть принятое свидание. Заменить его?')) return;
-    recordChoice({ itemId: 'c' + uid(), name: n, type: 'custom', when: w, ts: Date.now() });
-    $('#cu-name').value = ''; $('#cu-when').value = ''; err.textContent = '';
+    recordChoice({ itemId: 'c' + uid(), name: n, type: 'custom', location: $('#cu-location').value.trim(), when: w, ts: Date.now() });
+    $('#cu-name').value = ''; $('#cu-location').value = ''; $('#cu-when').value = ''; err.textContent = '';
     renderPlan();
     var b = $('#s-her .navtabs [data-tab="date"]'); if (b) b.click();
   });
