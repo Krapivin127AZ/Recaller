@@ -1178,7 +1178,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   function invitationButtons(pl, author) {
     return '<button class="btn outline" type="button" data-invite-pdf>Скачать PDF-приглашение</button>' +
       '<a class="btn outline" target="_blank" rel="noopener noreferrer" href="' + esc(googleCalendarUrl(pl)) + '">Добавить в Google Календарь</a>' +
-      (author ? '<button class="btn outline" type="button" data-invite-email>Отправить приглашение на почту</button>' : '');
+      (author ? '<button class="btn outline" type="button" data-invite-email>Открыть письмо в Gmail</button>' : '');
   }
   function invitationEmails() { return lsGet(invitationEmailsKey, []); }
   function downloadInvitation(pl) {
@@ -1244,7 +1244,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     if (e.target.closest('[data-ics]') && plan) downloadIcs(plan);
     if (e.target.closest('[data-invite-pdf]') && plan) downloadInvitation(plan);
     if (e.target.closest('[data-invite-email]') && plan) {
-      var addresses = invitationEmails().filter(Boolean).map(function (address) { return encodeURIComponent(address).replace('%40', '@'); }).join(',');
+      var addresses = invitationEmails().filter(Boolean).join(',');
       if (!addresses) {
         var profileTab = $('#s-him [data-tab="profile"]');
         profileTab.click();
@@ -1254,8 +1254,9 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
       }
       var subject = 'Приглашение на свидание';
       var body = 'Свидание: ' + plan.name + (plan.location ? '\nМесто встречи: ' + plan.location : '') + '\nКогда: ' + fmtWhen(plan.when) + '\n\nДобавить в Google Календарь:\n' + googleCalendarUrl(plan) + '\n\nДо встречи ♥';
+      var params = new URLSearchParams({ view: 'cm', fs: '1', to: addresses, su: subject, body: body });
       downloadInvitation(plan);
-      window.location.href = 'mailto:' + addresses + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      window.open('https://mail.google.com/mail/?' + params.toString(), '_blank', 'noopener,noreferrer');
     }
     var tm = e.target.closest('[data-timer]');
     if (tm && plan) {
