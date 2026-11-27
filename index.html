@@ -21,10 +21,8 @@ window.CONFIG = {
   lat: 50.45, lon: 30.52,       // координаты города для погоды (сейчас Киев), поменяй на свои
 
   firebaseUrl: 'https://dates-c387e-default-rtdb.firebaseio.com',              // адрес базы Firebase, например https://xxx-default-rtdb.europe-west1.firebasedatabase.app
-  tgToken: '8808003402:AAHt6v1E3XqR5XxIW_L-F56H-WJm1-35zpw',                  // токен Telegram-бота от @BotFather
-  tgChat: '874631347',                   // твой chat id
-  notifyOpen: true,           // сообщение в Telegram, когда она открыла сайт
-  notifyRolls: true,          // сообщение в Telegram о каждом выпавшем варианте
+  notifyOpen: false,
+  notifyRolls: false,
 
   introOnce: false,            // false = вступление при каждом открытии, true = только раз за сессию
   introSound: true,            // звук пуша и пузырей (true / false)
@@ -580,6 +578,16 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
         <button class="btn blue" type="button" id="pf-save">Сохранить</button>
         <span class="muted small" id="pf-status" role="status"></span>
       </div>
+      <form class="pcard" id="invite-email-settings">
+        <h2>PDF-приглашение</h2>
+        <label class="flabel" for="invite-email-him">Твой email</label>
+        <input type="email" id="invite-email-him" maxlength="254" autocomplete="email">
+        <label class="flabel" for="invite-email-her">Email Иры</label>
+        <input type="email" id="invite-email-her" maxlength="254" autocomplete="off">
+        <p class="small muted">Адреса используются для черновика письма и хранятся в этом браузере. PDF нужно прикрепить к письму.</p>
+        <button class="btn outline" type="submit">Сохранить адреса</button>
+        <p class="small muted" id="invite-email-status" role="status"></p>
+      </form>
       <input type="file" id="pf-file" accept="image/*" hidden>
     </div></div>
   </div>
@@ -608,7 +616,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var KIND = { place: 'Место', venue: 'Заведение', custom: 'Своё свидание' };
   var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-  var useDb = !!C.firebaseUrl, tgOn = !!(C.tgToken && C.tgChat);
+  var useDb = !!C.firebaseUrl;
 
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function fmtDate(s) { var d = new Date(s + 'T00:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }); }
@@ -668,10 +676,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     lsSet(LS.visited, visited);
     if (useDb) dbReq('visited/' + id, on ? 'PUT' : 'DELETE', on ? visited[id] : undefined).catch(function () {});
   }
-  function tg(text) {
-    if (!tgOn) return;
-    fetch('https://api.telegram.org/bot' + C.tgToken + '/sendMessage?chat_id=' + encodeURIComponent(C.tgChat) + '&text=' + encodeURIComponent(text)).catch(function () {});
-  }
+  function tg() {}
   function recordChoice(c) {
     c.by = adminView ? 'him' : 'her'; var local = lsGet(LS.choices, []); c.key = String(c.ts); local.push(c); lsSet(LS.choices, local);
     plan = { itemId: c.itemId, name: c.name, type: c.type, when: c.when, ts: c.ts, by: c.by, status: 'pending' }; lsSet(LS.plan, plan);
@@ -826,7 +831,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
       var v = $('#when').value;
       if (!v) { $('#whenErr').textContent = 'Выбери дату и время.'; return; }
       recordChoice({ itemId: current.id, name: current.name, type: current.type, when: v, ts: Date.now() });
-      var delivered = useDb || tgOn;
+      var delivered = useDb;
       var msg = 'Я выбрала: ' + current.name + '. Когда: ' + fmtWhen(v) + ' ♥';
       box.innerHTML = '<div class="actions" style="display:block"><p class="done-text">Запрос отправлен<strong>' + esc(current.name) + '</strong>' + esc(fmtWhen(v)) + '</p>' +
         '<div class="cd" data-cd="' + esc(v) + '"></div>' +
@@ -961,6 +966,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
         h += '<div class="acts">';
         if (pend && !mine) h += '<button class="btn blue" type="button" data-dact="accept">Принять ♥</button>';
         if (!pend) h += '<button class="btn blue" type="button" data-ics>Добавить в календарь</button>';
+        h += invitationButtons(plan, pf === 'him');
         h += '<button class="btn outline" type="button" data-dact="edit">Изменить</button>';
         if (pend && mine) h += '<button class="textlink" type="button" data-dact="cancelreq">Отменить запрос</button>';
         if (!pend) h += '<button class="textlink" type="button" data-replan>Выбрать заново</button>';
@@ -1102,6 +1108,92 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     a.href = url; a.download = 'svidanie.ics'; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
   }
+
+  function googleCalendarUrl(pl) {
+    // The form stores a wall-clock time. Treat it as Kyiv time on every device.
+    var clock = new Date(pl.when + 'Z');
+    function compact(date) { return date.toISOString().slice(0, 19).replace(/[-:]/g, ''); }
+    var dates = compact(clock) + '/' + compact(new Date(clock.getTime() + 2 * 3600000));
+    var params = new URLSearchParams({
+      action: 'TEMPLATE',
+      text: 'Свидание ♥',
+      dates: dates,
+      ctz: 'Europe/Kyiv',
+      location: pl.name
+    });
+    return 'https://calendar.google.com/calendar/render?' + params;
+  }
+  function invitationPdf(pl) {
+    var canvas = document.createElement('canvas');
+    canvas.width = 900; canvas.height = 1200;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#f9ede7'; ctx.fillRect(0, 0, 900, 1200);
+    ctx.fillStyle = '#fffaf6'; ctx.fillRect(56, 56, 788, 1088);
+    ctx.strokeStyle = '#b97882'; ctx.lineWidth = 2;
+    ctx.strokeRect(77, 77, 746, 1046);
+    ctx.strokeRect(87, 87, 726, 1026);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    function line(text, y, font, color) {
+      ctx.font = font; ctx.fillStyle = color; ctx.fillText(text, 450, y, 650);
+    }
+    var ink = '#48222b', rose = '#a35264';
+    line('♥', 226, '54px Georgia, serif', rose);
+    line(nameOf('him') + '  &  ' + nameOf('her'), 316, '28px Arial, sans-serif', rose);
+    line('Приглашение', 413, 'italic 76px Georgia, serif', ink);
+    line('на свидание', 502, 'italic 76px Georgia, serif', ink);
+    line('МЕСТО ВСТРЕЧИ', 656, '21px Arial, sans-serif', rose);
+    line(pl.name, 718, '48px Georgia, serif', ink);
+    line('ДАТА И ВРЕМЯ', 823, '21px Arial, sans-serif', rose);
+    line(fmtWhen(pl.when), 880, '36px Georgia, serif', ink);
+    ctx.fillStyle = '#a35264'; ctx.fillRect(205, 980, 490, 70);
+    line('Добавить в Google Календарь', 1015, '25px Arial, sans-serif', '#fffaf6');
+
+    var jpeg = Uint8Array.from(atob(canvas.toDataURL('image/jpeg', 0.95).split(',')[1]), function (ch) { return ch.charCodeAt(0); });
+    var content = 'q 450 0 0 600 0 0 cm /Card Do Q\n';
+    var objects = [
+      ['<< /Type /Catalog /Pages 2 0 R >>'],
+      ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
+      ['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 450 600] /Resources << /XObject << /Card 4 0 R >> >> /Contents 5 0 R /Annots [6 0 R] >>'],
+      ['<< /Type /XObject /Subtype /Image /Width 900 /Height 1200 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + jpeg.length + ' >>\nstream\n', jpeg, '\nendstream'],
+      ['<< /Length ' + content.length + ' >>\nstream\n' + content + 'endstream'],
+      ['<< /Type /Annot /Subtype /Link /Rect [102.5 75 347.5 110] /Border [0 0 0] /A << /S /URI /URI (' + googleCalendarUrl(pl) + ') >> >>']
+    ];
+    var parts = ['%PDF-1.4\n'], offset = parts[0].length, offsets = [];
+    objects.forEach(function (object, i) {
+      offsets.push(offset);
+      var chunks = [(i + 1) + ' 0 obj\n'].concat(object, ['\nendobj\n']);
+      chunks.forEach(function (chunk) { offset += chunk.length; parts.push(chunk); });
+    });
+    parts.push('xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n' + offsets.map(function (n) {
+      return String(n).padStart(10, '0') + ' 00000 n \n';
+    }).join('') + 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + offset + '\n%%EOF\n');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  var invitationEmailsKey = 'ds3-invitation-emails';
+  function invitationButtons(pl, author) {
+    return '<button class="btn outline" type="button" data-invite-pdf>Скачать PDF-приглашение</button>' +
+      '<a class="btn outline" target="_blank" rel="noopener noreferrer" href="' + esc(googleCalendarUrl(pl)) + '">Добавить в Google Календарь</a>' +
+      (author && invitationEmails().filter(Boolean).length ? '<button class="btn outline" type="button" data-invite-email>Черновик письма</button>' : '');
+  }
+  function invitationEmails() { return lsGet(invitationEmailsKey, []); }
+  function downloadInvitation(pl) {
+    var url = URL.createObjectURL(invitationPdf(pl)), link = document.createElement('a');
+    link.href = url; link.download = 'priglashenie-na-svidanie.pdf';
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+  $('#invite-email-settings').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var addresses = [$('#invite-email-him').value.trim(), $('#invite-email-her').value.trim()];
+    try {
+      localStorage.setItem(invitationEmailsKey, JSON.stringify(addresses));
+    } catch (error) {
+      $('#invite-email-status').textContent = 'Браузер не разрешил сохранить адреса.';
+      return;
+    }
+    $('#invite-email-status').textContent = 'Адреса сохранены в этом браузере.';
+    renderPlan();
+  });
   function helpHtml() {
     var ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     return '<details class="help"><summary>Отсчёт на экране iPhone</summary>' +
@@ -1116,7 +1208,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
       '<div class="what">' + esc(pl.name) + '</div><div class="when">' + esc(fmtWhen(pl.when)) + '</div>' +
       '<div class="cd" data-cd="' + esc(pl.when) + '"></div><div class="wx" data-wx="' + esc(pl.when) + '"></div>' +
       '<div class="acts"><button class="btn blue" type="button" data-ics>Добавить в календарь</button>' +
-      (canReplan ? '<button class="textlink" type="button" data-replan>Выбрать заново</button>' : '') + '</div>' + helpHtml();
+      invitationButtons(pl, !canReplan) + (canReplan ? '<button class="textlink" type="button" data-replan>Выбрать заново</button>' : '') + '</div>' + helpHtml();
   }
   function renderPlan() {
     var ok = plan && plan.when && plan.status !== 'pending' && (new Date(plan.when).getTime() - Date.now() > -3 * 3600000);
@@ -1145,6 +1237,14 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   }
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-ics]') && plan) downloadIcs(plan);
+    if (e.target.closest('[data-invite-pdf]') && plan) downloadInvitation(plan);
+    if (e.target.closest('[data-invite-email]') && plan) {
+      var addresses = invitationEmails().filter(Boolean).map(function (address) { return encodeURIComponent(address).replace('%40', '@'); }).join(',');
+      if (!addresses) return;
+      var subject = 'Приглашение на свидание';
+      var body = 'Куда: ' + plan.name + '\nКогда: ' + fmtWhen(plan.when) + '\n\nДобавить в Google Календарь:\n' + googleCalendarUrl(plan) + '\n\nДо встречи ♥';
+      window.location.href = 'mailto:' + addresses + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    }
     var tm = e.target.closest('[data-timer]');
     if (tm && plan) {
       var sec = Math.floor((new Date(plan.when).getTime() - Date.now()) / 1000), note = tm.parentNode.nextElementSibling;
@@ -1241,6 +1341,10 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
     $('#pf-greet').value = P('greeting');
     $('#pf-him-name').value = P('himName');
     $('#pf-status').textContent = '';
+    var addresses = invitationEmails();
+    $('#invite-email-him').value = addresses[0] || '';
+    $('#invite-email-her').value = addresses[1] || '';
+    $('#invite-email-status').textContent = '';
     profilePreview();
   }
   $('#pf-her-name').addEventListener('input', function (e) { draft.herName = e.target.value.trim(); });
@@ -1587,10 +1691,7 @@ body{background:linear-gradient(180deg,#fff0f6,#ffd9ea) fixed}
   function ME() { var b = $('#her-back'); return (!himSec.hidden || (b && !b.hidden)) ? 'him' : 'her'; }
   function curSec() { return himSec.hidden ? herSec : himSec; }
   function name(m) { return m === 'her' ? (C.herName || 'Ира') : (C.himName || 'Он'); }
-  function notifyHim(text) {
-    if (ME() !== 'her' || !C.tgToken || !C.tgChat) return;
-    fetch('https://api.telegram.org/bot' + C.tgToken + '/sendMessage?chat_id=' + encodeURIComponent(C.tgChat) + '&text=' + encodeURIComponent(text)).catch(function () {});
-  }
+  function notifyHim() {}
   function toast(text, fn) {
     var t = document.createElement('div'); t.className = 'ftoast'; t.textContent = text;
     t.onclick = function () { t.remove(); if (fn) fn(); }; document.body.appendChild(t);
